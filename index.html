@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClassClicker - Classroom Polling</title>
+  <!-- Tailwind CSS for styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <!-- React 18 & Babel for running JSX directly in a single HTML file -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Firebase App & Realtime Database Compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased selection:bg-blue-200">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    // =========================================================================
+    // YOUR FIREBASE CONFIGURATION (ALREADY CONNECTED!)
+    // =========================================================================
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyATa57iDEsCBbfZt8aFcKv7_DtoAEnnOHk",
+      authDomain: "classroom-clicker-a163f.firebaseapp.com",
+      databaseURL: "https://classroom-clicker-a163f-default-rtdb.firebaseio.com",
+      projectId: "classroom-clicker-a163f",
+      storageBucket: "classroom-clicker-a163f.firebasestorage.app",
+      messagingSenderId: "115555625357",
+      appId: "1:115555625357:web:97134d69b13f81b6c4f5c4"
+    };
+
+    // Initialize Firebase safely
+    let firebaseDb = null;
+    try {
+      if (!firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      firebaseDb = firebase.database();
+    } catch (err) {
+      console.error("Firebase init error:", err);
+    }
+
+    // =========================================================================
+    // INLINE ACCESSIBILITY SHAPE & UI ICONS (ZERO EXTERNAL ICON DEPENDENCIES)
+    // =========================================================================
+    const ShapeIcons = {
+      Circle: ({ className = "w-6 h-6" }) => (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className={className}>
+          <circle cx="12" cy="12" r="9" />
+        </svg>
+      ),
+      Square: ({ className = "w-6 h-6" }) => (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className={className}>
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+        </svg>
+      ),
+      Triangle: ({ className = "w-6 h-6" }) => (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" className={className}>
+          <polygon points="12 4 21 19 3 19" />
+        </svg>
+      ),
+      Star: ({ className = "w-6 h-6" }) => (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" className={className}>
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+        </svg>
+      ),
+      Diamond: ({ className = "w-6 h-6" }) => (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" className={className}>
+          <polygon points="12 2 22 12 12 22 2 12" />
+        </svg>
+      )
+    };
+
+    const ANSWER_OPTIONS = [
+      {
+        letter: 'A',
+        bgClass: 'bg-[#EF4444] hover:bg-[#DC2626] active:bg-[#B91C1C]',
+        barHex: '#EF4444',
+        textClass: 'text-white',
+        borderClass: 'border-[#B91C1C]',
+        label: 'Red Circle',
+        Icon: ShapeIcons.Circle
+      },
+      {
+        letter: 'B',
+        bgClass: 'bg-[#3B82F6] hover:bg-[#2563EB] active:bg-[#1D4ED8]',
+        barHex: '#3B82F6',
+        textClass: 'text-white',
+        borderClass: 'border-[#1D4ED8]',
+        label: 'Blue Square',
+        Icon: ShapeIcons.Square
+      },
+      {
+        letter: 'C',
+        bgClass: 'bg-[#FACC15] hover:bg-[#EAB308] active:bg-[#CA8A04]',
+        barHex: '#FACC15',
+        textClass: 'text-slate-900',
+        borderClass: 'border-[#CA8A04]',
+        label: 'Yellow Triangle',
+        Icon: ShapeIcons.Triangle
+      },
+      {
+        letter: 'D',
+        bgClass: 'bg-[#22C55E] hover:bg-[#16A34A] active:bg-[#15803D]',
+        barHex: '#22C55E',
+        textClass: 'text-white',
+        borderClass: 'border-[#15803D]',
+        label: 'Green Star',
+        Icon: ShapeIcons.Star
+      },
+      {
+        letter: 'E',
+        bgClass: 'bg-[#A855F7] hover:bg-[#9333EA] active:bg-[#7E22CE]',
+        barHex: '#A855F7',
+        textClass: 'text-white',
+        borderClass: 'border-[#7E22CE]',
+        label: 'Purple Diamond',
+        Icon: ShapeIcons.Diamond
+      }
+    ];
+
+    const CHEER_CARDS = [
+      {
+        title: 'Firework!',
+        emoji: '🎆',
+        action: "Palms together, wiggle up over head, clap, spirit fingers down while saying 'Ahh!'",
+        color: 'from-rose-500 to-amber-500'
+      },
+      {
+        title: 'Raise the Roof!',
+        emoji: '🙌',
+        action: "Arms up with bent elbows and push the sky with palms up. Say 'Whoop! Whoop!'",
+        color: 'from-blue-500 to-indigo-600'
+      },
+      {
+        title: 'Roller Coaster!',
+        emoji: '🎢',
+        action: "Fist hands at side with bent elbows. Say 'ch, ch, ch' and then wave down and say 'Whoo!'",
+        color: 'from-emerald-500 to-teal-600'
+      },
+      {
+        title: 'Kiss Your Brain!',
+        emoji: '🧠',
+        action: 'Kiss your palm and touch the kiss right onto your forehead!',
+        color: 'from-pink-500 to-purple-600'
+      },
+      {
+        title: 'Seal of Approval!',
+        emoji: '🦭',
+        action: "Clap hands like a seal and bark 'Great, great, great!'",
+        color: 'from-cyan-500 to-blue-600'
+      },
+      {
+        title: 'Alligator Cheer!',
+        emoji: '🐊',
+        action: "Alligator chomp with extended arms, clap, and say 'Alright Alligator!'",
+        color: 'from-green-500 to-emerald-700'
+      },
+      {
+        title: 'Pencil Sharpener!',
+        emoji: '✏️',
+        action: "Point index finger out, twist it like a sharpener, and say 'Buzz, you're sharp!'",
+        color: 'from-amber-400 to-orange-500'
+      },
+      {
+        title: 'Tony the Tiger!',
+        emoji: '🐯',
+        action: "Give two big thumbs up and say 'You're grrreat!'",
+        color: 'from-orange-500 to-red-600'
+      },
+      {
+        title: 'Truck Driver!',
+        emoji: '🚛',
+        action: "Pull imaginary truck horn, say 'Honk, honk!' and say '10-4 good buddy' on imaginary radio.",
+        color: 'from-indigo-500 to-purple-600'
+      },
+      {
+        title: 'Round of Applause!',
+        emoji: '👏',
+        action: 'Clap your hands together in a giant circular motion!',
+        color: 'from-teal-500 to-cyan-600'
+      }
+    ];
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function generateJoinCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return code;
+    }
+
+    function getStudentDeviceToken() {
+      let token = sessionStorage.getItem('cc_student_token');
+      if (!token) {
+        token = 'stu_' + Math.random().toString(36).substring(2, 11) + '_' + Date.now();
+        sessionStorage.setItem('cc_student_token', token);
+      }
+      return token;
+    }
+
+    function playCelebrationChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.11);
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.11);
+          gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + idx * 0.11 + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.11 + 0.55);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.11);
+          osc.stop(ctx.currentTime + idx * 0.11 + 0.6);
+        });
+      } catch (err) {
+        console.warn('Audio skipped:', err);
+      }
+    }
+
+    function createInitialRoomState(code) {
+      return {
+        code,
+        questionNumber: 1,
+        phase: 'voting',
+        celebratedCurrent: false,
+        votes: {},
+        history: [],
+        updatedAt: Date.now()
+      };
+    }
+
+    // =========================================================================
+    // CONFETTI OVERLAY
+    // =========================================================================
+    function ConfettiOverlay() {
+      const canvasRef = useRef(null);
+
+      useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        let animationFrameId;
+
+        const resize = () => {
+          canvas.width = window.innerWidth;
+          canvas.height = window.innerHeight;
+        };
+        resize();
+        window.addEventListener('resize', resize);
+
+        const colors = ['#EF4444', '#3B82F6', '#FACC15', '#22C55E', '#A855F7', '#F97316'];
+        const particles = Array.from({ length: 130 }, () => ({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height - canvas.height,
+          w: Math.random() * 12 + 6,
+          h: Math.random() * 8 + 4,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          vx: (Math.random() - 0.5) * 4,
+          vy: Math.random() * 4 + 2.5,
+          rot: Math.random() * 360,
+          vRot: (Math.random() - 0.5) * 10
+        }));
+
+        const render = () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          particles.forEach((p) => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.rot += p.vRot;
+            if (p.y > canvas.height) {
+              p.y = -20;
+              p.x = Math.random() * canvas.width;
+            }
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate((p.rot * Math.PI) / 180);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+            ctx.restore();
+          });
+          animationFrameId = requestAnimationFrame(render);
+        };
+        render();
+
+        return () => {
+          cancelAnimationFrame(animationFrameId);
+          window.removeEventListener('resize', resize);
+        };
+      }, []);
+
+      return <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-40" />;
+    }
+
+    // =========================================================================
+    // MAIN APP
+    // =========================================================================
+    function App() {
+      const [role, setRole] = useState(null);
+      const [isConnected, setIsConnected] = useState(false);
+
+      useEffect(() => {
+        if (!firebaseDb) return;
+        const connRef = firebaseDb.ref('.info/connected');
+        const listener = connRef.on('value', (snap) => {
+          setIsConnected(Boolean(snap.val()));
+        });
+        return () => connRef.off('value', listener);
+      }, []);
+
+      const writeRoomState = useCallback(async (roomCode, nextState) => {
+        const payload = { ...nextState, updatedAt: Date.now() };
+        try {
+          localStorage.setItem('cc_room_' + roomCode, JSON.stringify(payload));
+        } catch (e) {}
+        if (firebaseDb) {
+          await firebaseDb.ref(`rooms/${roomCode}`).set(payload);
+        }
+      }, []);
+
+      const submitStudentVote = useCallback(async (roomCode, studentToken, letter) => {
+        if (firebaseDb) {
+          await firebaseDb.ref(`rooms/${roomCode}/votes/${studentToken}`).set(letter);
+        }
+      }, []);
+
+      return (
+        <div className="min-h-screen bg-slate-50 text-slate-900">
+          {role === null && (
+            <div className="min-h-screen flex flex-col justify-between p-4 sm:p-8 max-w-4xl mx-auto">
+              <header className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-blue-600 flex items-center justify-center text-white font-black text-xl shadow-md">
+                    📊
+                  </div>
+                  <div>
+                    <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+                      ClassClicker
+                    </h1>
+                    <p className="text-xs sm:text-sm text-slate-500 font-medium">
+                      Instant Classroom Polling
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold border ${
+                    isConnected
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  <span className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
+                  <span>{isConnected ? 'Live Classroom Cloud Ready' : 'Connecting to Cloud...'}</span>
+                </div>
+              </header>
+
+              <main className="my-auto py-8">
+                <div className="text-center max-w-xl mx-auto mb-8 sm:mb-10">
+                  <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight mb-3">
+                    Who is using this device?
+                  </h2>
+                  <p className="text-base sm:text-lg text-slate-600">
+                    No student logins required. Connect with a 4-letter classroom code.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-7 max-w-3xl mx-auto">
+                  <button
+                    onClick={() => setRole('student')}
+                    className="group flex flex-col items-center text-center p-8 sm:p-10 rounded-3xl bg-white border-4 border-blue-500 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer"
+                  >
+                    <div className="w-20 h-20 rounded-2xl bg-blue-100 text-4xl flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+                      ✋
+                    </div>
+                    <span className="text-2xl sm:text-3xl font-black text-slate-900 mb-2">
+                      I am a Student
+                    </span>
+                    <p className="text-slate-600 text-base mb-6">
+                      Enter the 4-letter code on the board and tap A, B, C, D, or E.
+                    </p>
+                    <span className="mt-auto inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-blue-600 text-white font-bold text-lg group-hover:bg-blue-700 transition">
+                      Join Class →
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => setRole('teacher')}
+                    className="group flex flex-col items-center text-center p-8 sm:p-10 rounded-3xl bg-white border-4 border-slate-800 shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all cursor-pointer"
+                  >
+                    <div className="w-20 h-20 rounded-2xl bg-slate-100 text-4xl flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+                      🎓
+                    </div>
+                    <span className="text-2xl sm:text-3xl font-black text-slate-900 mb-2">
+                      I am the Teacher
+                    </span>
+                    <p className="text-slate-600 text-base mb-6">
+                      Start a live poll, view the class bar graph, and export results.
+                    </p>
+                    <span className="mt-auto inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-slate-900 text-white font-bold text-lg group-hover:bg-slate-800 transition">
+                      Start Session →
+                    </span>
+                  </button>
+                </div>
+              </main>
+
+              <footer className="text-center text-xs sm:text-sm text-slate-400 pb-2">
+                Designed for elementary classrooms • Works in split-screen alongside PDFs
+              </footer>
+            </div>
+          )}
+
+          {role === 'teacher' && (
+            <TeacherView
+              onExit={() => setRole(null)}
+              isConnected={isConnected}
+              writeRoomState={writeRoomState}
+            />
+          )}
+
+          {role === 'student' && (
+            <StudentView
+              onExit={() => setRole(null)}
+              submitStudentVote={submitStudentVote}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // TEACHER VIEW
+    // =========================================================================
+    function TeacherView({ onExit, isConnected, writeRoomState }) {
+      const [roomState, setRoomState] = useState(() => {
+        const savedCode = sessionStorage.getItem('cc_teacher_code');
+        if (savedCode) {
+          const existing = localStorage.getItem('cc_room_' + savedCode);
+          if (existing) {
+            try {
+              return JSON.parse(existing);
+            } catch (e) {}
+          }
+        }
+        const newCode = generateJoinCode();
+        sessionStorage.setItem('cc_teacher_code', newCode);
+        return createInitialRoomState(newCode);
+      });
+
+      const [activeCheer, setActiveCheer] = useState(null);
+      const [soundEnabled, setSoundEnabled] = useState(true);
+      const [showResetConfirm, setShowResetConfirm] = useState(false);
+      const [pulseCounter, setPulseCounter] = useState(false);
+      const prevVoteCountRef = useRef(0);
+
+      useEffect(() => {
+        writeRoomState(roomState.code, roomState);
+      }, [roomState.code]);
+
+      useEffect(() => {
+        if (!firebaseDb) return;
+        const roomRef = firebaseDb.ref(`rooms/${roomState.code}`);
+        const listener = roomRef.on('value', (snapshot) => {
+          const val = snapshot.val();
+          if (val) {
+            setRoomState((prev) => ({
+              ...prev,
+              ...val,
+              votes: val.votes || {},
+              history: val.history || []
+            }));
+          }
+        });
+        return () => roomRef.off('value', listener);
+      }, [roomState.code]);
+
+      const votesObj = roomState.votes || {};
+      const voteValues = Object.values(votesObj);
+      const totalResponses = voteValues.length;
+
+      useEffect(() => {
+        if (totalResponses > prevVoteCountRef.current) {
+          setPulseCounter(true);
+          const timer = setTimeout(() => setPulseCounter(false), 450);
+          return () => clearTimeout(timer);
+        }
+        prevVoteCountRef.current = totalResponses;
+      }, [totalResponses]);
+
+      const counts = { A: 0, B: 0, C: 0, D: 0, E: 0 };
+      voteValues.forEach((letter) => {
+        if (counts[letter] !== undefined) counts[letter]++;
+      });
+
+      const handleShowResults = () => {
+        const nextState = { ...roomState, phase: 'results' };
+        setRoomState(nextState);
+        writeRoomState(roomState.code, nextState);
+      };
+
+      const handleReopenVoting = () => {
+        const nextState = { ...roomState, phase: 'voting' };
+        setRoomState(nextState);
+        writeRoomState(roomState.code, nextState);
+      };
+
+      const handleCelebrateMastery = () => {
+        const randomCheer = CHEER_CARDS[Math.floor(Math.random() * CHEER_CARDS.length)];
+        setActiveCheer(randomCheer);
+        if (soundEnabled) playCelebrationChime();
+        if (!roomState.celebratedCurrent) {
+          const nextState = { ...roomState, celebratedCurrent: true };
+          setRoomState(nextState);
+          writeRoomState(roomState.code, nextState);
+        }
+      };
+
+      const handleNextQuestion = () => {
+        const completedRecord = {
+          questionNumber: roomState.questionNumber,
+          total: totalResponses,
+          counts: { ...counts },
+          celebrated: Boolean(roomState.celebratedCurrent)
+        };
+
+        const nextState = {
+          ...roomState,
+          questionNumber: roomState.questionNumber + 1,
+          phase: 'voting',
+          celebratedCurrent: false,
+          votes: {},
+          history: [...(roomState.history || []), completedRecord]
+        };
+
+        prevVoteCountRef.current = 0;
+        setActiveCheer(null);
+        setRoomState(nextState);
+        writeRoomState(roomState.code, nextState);
+      };
+
+      const handleDownloadCSV = () => {
+        const allRecords = [...(roomState.history || [])];
+        if (totalResponses > 0 || roomState.phase === 'results') {
+          allRecords.push({
+            questionNumber: roomState.questionNumber,
+            total: totalResponses,
+            counts: { ...counts },
+            celebrated: Boolean(roomState.celebratedCurrent)
+          });
+        }
+
+        const today = new Date().toISOString().split('T')[0];
+        const headers = [
+          'Session Code',
+          'Date',
+          'Question Number',
+          'Total Responses',
+          'Choice A Count',
+          'Choice A %',
+          'Choice B Count',
+          'Choice B %',
+          'Choice C Count',
+          'Choice C %',
+          'Choice D Count',
+          'Choice D %',
+          'Choice E Count',
+          'Choice E %',
+          'Mastery Celebrated'
+        ];
+
+        const rows =
+          allRecords.length > 0
+            ? allRecords.map((rec) => {
+                const pct = (c) => (rec.total > 0 ? Math.round((c / rec.total) * 100) + '%' : '0%');
+                return [
+                  roomState.code,
+                  today,
+                  rec.questionNumber,
+                  rec.total,
+                  rec.counts.A,
+                  pct(rec.counts.A),
+                  rec.counts.B,
+                  pct(rec.counts.B),
+                  rec.counts.C,
+                  pct(rec.counts.C),
+                  rec.counts.D,
+                  pct(rec.counts.D),
+                  rec.counts.E,
+                  pct(rec.counts.E),
+                  rec.celebrated ? 'Yes' : 'No'
+                ].join(',');
+              })
+            : [[roomState.code, today, roomState.questionNumber, 0, 0, '0%', 0, '0%', 0, '0%', 0, '0%', 0, '0%', 'No'].join(',')];
+
+        const csvContent = [headers.join(','), ...rows].join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `Class-Poll-Results-${today}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      };
+
+      const handleConfirmReset = () => {
+        const freshCode = generateJoinCode();
+        sessionStorage.setItem('cc_teacher_code', freshCode);
+        const freshState = createInitialRoomState(freshCode);
+        prevVoteCountRef.current = 0;
+        setRoomState(freshState);
+        writeRoomState(freshCode, freshState);
+        setShowResetConfirm(false);
+        setActiveCheer(null);
+      };
+
+      return (
+        <div className="min-h-screen flex flex-col bg-slate-100">
+          {activeCheer && <ConfettiOverlay />}
+
+          <header className="bg-white border-b border-slate-200 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <button
+              onClick={onExit}
+              className="text-xs font-bold text-slate-500 hover:text-slate-900 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+            >
+              ← Switch Role
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold ${
+                  isConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'}`} />
+                <span>{isConnected ? 'Live' : 'Syncing...'}</span>
+              </span>
+
+              <button
+                onClick={() => setSoundEnabled(!soundEnabled)}
+                title={soundEnabled ? 'Mute Celebration Sound' : 'Unmute Celebration Sound'}
+                className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition cursor-pointer text-sm"
+              >
+                {soundEnabled ? '🔊' : '🔇'}
+              </button>
+
+              <button
+                onClick={() => setShowResetConfirm(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
+              >
+                🔄 New
+              </button>
+            </div>
+          </header>
+
+          <main className="flex-1 flex flex-col justify-between p-3 sm:p-5 max-w-3xl w-full mx-auto gap-4">
+            <section className="bg-slate-900 text-white rounded-3xl p-4 sm:p-6 shadow-md text-center">
+              <div className="text-xs sm:text-sm font-bold uppercase tracking-widest text-blue-300 mb-1">
+                Join Code
+              </div>
+              <div className="text-4xl sm:text-6xl font-black tracking-[0.18em] font-mono text-white select-all">
+                {roomState.code}
+              </div>
+
+              <div className="mt-3 pt-3 border-t border-slate-700/80 flex items-center justify-between text-sm sm:text-base font-bold">
+                <span className="px-3 py-1 rounded-full bg-blue-600 text-white">
+                  Question {roomState.questionNumber}
+                </span>
+                <span className="text-slate-300">
+                  {roomState.phase === 'voting' ? '🟢 Voting Open' : '📊 Results'}
+                </span>
+              </div>
+            </section>
+
+            {roomState.phase === 'voting' && (
+              <section className="flex-1 flex flex-col items-center justify-center bg-white rounded-3xl border-2 border-slate-200 p-6 sm:p-8 shadow-xs text-center">
+                <div
+                  className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-blue-50 text-4xl flex items-center justify-center mb-4 transition-transform duration-300 ${
+                    pulseCounter ? 'scale-115 bg-blue-100' : 'scale-100'
+                  }`}
+                >
+                  🙋
+                </div>
+
+                <div
+                  className={`text-6xl sm:text-7xl font-black text-slate-900 tabular-nums transition-transform duration-300 ${
+                    pulseCounter ? 'scale-110 text-blue-600' : 'scale-100'
+                  }`}
+                >
+                  {totalResponses}
+                </div>
+                <p className="text-lg sm:text-xl font-bold text-slate-600 mt-1">
+                  {totalResponses === 1 ? 'Response Collected' : 'Responses Collected'}
+                </p>
+                <p className="text-xs sm:text-sm text-slate-400 mt-2 max-w-xs">
+                  Results stay hidden while students vote so everyone thinks independently.
+                </p>
+
+                <button
+                  onClick={handleShowResults}
+                  className="mt-8 w-full py-4 px-6 rounded-2xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-black text-xl sm:text-2xl shadow-lg shadow-blue-600/25 flex items-center justify-center gap-3 transition cursor-pointer"
+                >
+                  <span>📊 Show Results</span>
+                </button>
+              </section>
+            )}
+
+            {roomState.phase === 'results' && (
+              <section className="flex-1 flex flex-col justify-between bg-white rounded-3xl border-2 border-slate-200 p-4 sm:p-6 shadow-xs">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h2 className="text-lg sm:text-xl font-black text-slate-900">Class Results</h2>
+                    <p className="text-xs sm:text-sm font-bold text-slate-500">
+                      Total Votes: {totalResponses}
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleReopenVoting}
+                    className="text-xs font-bold text-blue-600 hover:text-blue-800 hover:bg-blue-50 px-3 py-1.5 rounded-xl transition cursor-pointer"
+                  >
+                    Re-open Voting
+                  </button>
+                </div>
+
+                <div className="flex-1 min-h-[240px] sm:min-h-[280px] flex items-end justify-around gap-2 sm:gap-4 pt-10 pb-2 px-1 border-b-2 border-slate-200">
+                  {ANSWER_OPTIONS.map((opt) => {
+                    const count = counts[opt.letter];
+                    const percentage =
+                      totalResponses > 0 ? Math.round((count / totalResponses) * 100) : 0;
+                    const IconComponent = opt.Icon;
+
+                    return (
+                      <div key={opt.letter} className="flex-1 h-full flex flex-col items-center justify-end">
+                        <div className="text-center mb-1.5 leading-tight">
+                          <div className="text-sm sm:text-lg font-black text-slate-900 tabular-nums">
+                            {count}
+                          </div>
+                          <div className="text-xs sm:text-sm font-extrabold text-slate-500 tabular-nums">
+                            ({percentage}%)
+                          </div>
+                        </div>
+
+                        <div className="w-full max-w-[68px] flex-1 flex items-end bg-slate-100 rounded-t-2xl overflow-hidden">
+                          <div
+                            style={{
+                              height: `${Math.max(percentage, count > 0 ? 8 : 0)}%`,
+                              backgroundColor: opt.barHex
+                            }}
+                            className="w-full rounded-t-2xl transition-all duration-700 ease-out"
+                          />
+                        </div>
+
+                        <div className="mt-2.5 flex flex-col items-center">
+                          <div
+                            className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl ${opt.bgClass} ${opt.textClass} flex flex-col items-center justify-center shadow-xs`}
+                          >
+                            <span className="text-lg sm:text-xl font-black leading-none">
+                              {opt.letter}
+                            </span>
+                            <IconComponent className="w-3 h-3 mt-0.5 opacity-90" />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-5 grid grid-cols-1 gap-3">
+                  <button
+                    onClick={handleCelebrateMastery}
+                    className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 hover:from-amber-500 hover:to-pink-600 active:scale-[0.99] text-white font-black text-lg sm:text-xl shadow-md flex items-center justify-center gap-2.5 transition cursor-pointer"
+                  >
+                    <span>🎉 Celebrate Mastery!</span>
+                  </button>
+
+                  <button
+                    onClick={handleNextQuestion}
+                    className="w-full py-4 px-5 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-black text-lg sm:text-xl shadow-md flex items-center justify-center gap-2.5 transition cursor-pointer"
+                  >
+                    <span>Next Question →</span>
+                  </button>
+                </div>
+              </section>
+            )}
+
+            <footer className="bg-white rounded-2xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-500 pl-1">
+                Saved Questions: {(roomState.history || []).length}
+              </div>
+              <button
+                onClick={handleDownloadCSV}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-xs transition cursor-pointer"
+              >
+                <span>📥 Download CSV (Google Sheets)</span>
+              </button>
+            </footer>
+          </main>
+
+          {activeCheer && (
+            <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border-4 border-amber-300">
+                <div className={`bg-gradient-to-r ${activeCheer.color} p-6 text-center text-white`}>
+                  <div className="text-6xl mb-2">{activeCheer.emoji}</div>
+                  <div className="inline-block px-3 py-1 rounded-full bg-white/20 text-xs font-extrabold uppercase tracking-wider mb-1">
+                    ✨ 80%+ Mastery Cheer!
+                  </div>
+                  <h3 className="text-3xl font-black tracking-tight">{activeCheer.title}</h3>
+                </div>
+
+                <div className="p-6 sm:p-8 text-center">
+                  <p className="text-xl sm:text-2xl font-extrabold text-slate-800 leading-snug">
+                    {activeCheer.action}
+                  </p>
+
+                  <div className="mt-7 flex flex-col sm:flex-row gap-3">
+                    <button
+                      onClick={handleCelebrateMastery}
+                      className="flex-1 py-3.5 px-4 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold text-base transition cursor-pointer"
+                    >
+                      Pick Another Cheer
+                    </button>
+                    <button
+                      onClick={() => setActiveCheer(null)}
+                      className="flex-1 py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-base transition cursor-pointer"
+                    >
+                      Back to Graph
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {showResetConfirm && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 text-center">
+                <h3 className="text-xl font-black text-slate-900 mb-2">
+                  Start a Brand New Session?
+                </h3>
+                <p className="text-sm text-slate-600 mb-6">
+                  This will generate a new 4-letter Join Code and clear the current question
+                  history. Download your CSV first if you want to keep today's data!
+                </p>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setShowResetConfirm(false)}
+                    className="flex-1 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleConfirmReset}
+                    className="flex-1 py-3 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition cursor-pointer"
+                  >
+                    Start Fresh
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // STUDENT VIEW
+    // =========================================================================
+    function StudentView({ onExit, submitStudentVote }) {
+      const [codeInput, setCodeInput] = useState('');
+      const [joinedCode, setJoinedCode] = useState('');
+      const [joinError, setJoinError] = useState('');
+      const [isJoining, setIsJoining] = useState(false);
+      const [roomState, setRoomState] = useState(null);
+      const [studentToken] = useState(() => getStudentDeviceToken());
+
+      const [votedRecord, setVotedRecord] = useState(() => {
+        try {
+          const saved = sessionStorage.getItem('cc_student_voted');
+          return saved ? JSON.parse(saved) : null;
+        } catch {
+          return null;
+        }
+      });
+
+      useEffect(() => {
+        if (!joinedCode || !firebaseDb) return;
+        const roomRef = firebaseDb.ref(`rooms/${joinedCode}`);
+        const listener = roomRef.on('value', (snapshot) => {
+          const val = snapshot.val();
+          if (val) setRoomState(val);
+        });
+        return () => roomRef.off('value', listener);
+      }, [joinedCode]);
+
+      const handleJoinSubmit = async (e) => {
+        e.preventDefault();
+        const cleaned = codeInput.trim().toUpperCase();
+        if (cleaned.length !== 4) {
+          setJoinError('Please enter the 4-letter code on the board.');
+          return;
+        }
+
+        setJoinError('');
+        setIsJoining(true);
+
+        try {
+          if (firebaseDb) {
+            const snap = await firebaseDb.ref(`rooms/${cleaned}`).once('value');
+            if (snap.exists()) {
+              setRoomState(snap.val());
+              setJoinedCode(cleaned);
+            } else {
+              setJoinError('Code not found. Check the letters on the board!');
+            }
+          }
+        } catch (err) {
+          setJoinError('Could not connect. Check your internet connection.');
+        } finally {
+          setIsJoining(false);
+        }
+      };
+
+      const handleSelectAnswer = (letter) => {
+        if (!roomState || roomState.phase !== 'voting') return;
+        const currentQ = roomState.questionNumber;
+        if (votedRecord && votedRecord.code === joinedCode && votedRecord.questionNumber === currentQ) {
+          return;
+        }
+
+        const newVoteRecord = { code: joinedCode, questionNumber: currentQ, letter };
+        setVotedRecord(newVoteRecord);
+        sessionStorage.setItem('cc_student_voted', JSON.stringify(newVoteRecord));
+        submitStudentVote(joinedCode, studentToken, letter);
+      };
+
+      if (!joinedCode) {
+        return (
+          <div className="min-h-screen flex flex-col justify-between p-4 sm:p-6 bg-blue-50/60">
+            <header className="flex items-center justify-between">
+              <button
+                onClick={onExit}
+                className="text-sm font-bold text-slate-500 hover:text-slate-900 px-3 py-2 rounded-xl hover:bg-white transition cursor-pointer"
+              >
+                ← Back
+              </button>
+            </header>
+
+            <main className="my-auto max-w-md w-full mx-auto bg-white rounded-3xl p-7 sm:p-10 shadow-xl border-4 border-blue-500 text-center">
+              <div className="w-16 h-16 rounded-2xl bg-blue-100 text-3xl flex items-center justify-center mx-auto mb-4">
+                ✋
+              </div>
+              <h1 className="text-3xl sm:text-4xl font-black text-slate-900 mb-2">
+                Join Your Class
+              </h1>
+              <p className="text-base sm:text-lg text-slate-600 mb-6">
+                Type the 4-letter code shown on the board:
+              </p>
+
+              <form onSubmit={handleJoinSubmit} className="space-y-4">
+                <input
+                  type="text"
+                  maxLength={4}
+                  value={codeInput}
+                  onChange={(e) => {
+                    setCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+                    setJoinError('');
+                  }}
+                  placeholder="CODE"
+                  aria-label="4-letter Join Code"
+                  className="w-full text-center text-4xl sm:text-5xl font-black font-mono tracking-[0.25em] uppercase py-4 px-3 rounded-2xl border-4 border-slate-300 focus:border-blue-600 focus:outline-none bg-slate-50 text-slate-900 placeholder:text-slate-300"
+                />
+
+                {joinError && (
+                  <p className="text-sm font-bold text-rose-600 bg-rose-50 py-2 px-3 rounded-xl">
+                    {joinError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isJoining}
+                  className="w-full py-4 sm:py-5 rounded-2xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 active:scale-[0.98] text-white font-black text-2xl shadow-lg shadow-blue-600/25 transition cursor-pointer"
+                >
+                  {isJoining ? 'Joining...' : 'Join Class'}
+                </button>
+              </form>
+            </main>
+
+            <div className="h-6" />
+          </div>
+        );
+      }
+
+      const currentQ = roomState?.questionNumber || 1;
+      const hasVotedThisQuestion =
+        votedRecord &&
+        votedRecord.code === joinedCode &&
+        votedRecord.questionNumber === currentQ;
+
+      const chosenOption = hasVotedThisQuestion
+        ? ANSWER_OPTIONS.find((o) => o.letter === votedRecord.letter)
+        : null;
+
+      return (
+        <div className="min-h-screen flex flex-col bg-slate-100 select-none">
+          <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-2xs">
+            <div className="flex items-center gap-2">
+              <span className="px-3 py-1 rounded-xl bg-slate-900 text-white font-mono font-black text-sm sm:text-base tracking-wider">
+                {joinedCode}
+              </span>
+              <span className="text-lg sm:text-2xl font-black text-slate-900">
+                Question {currentQ}
+              </span>
+            </div>
+
+            <button
+              onClick={() => {
+                setJoinedCode('');
+                setCodeInput('');
+              }}
+              className="text-xs sm:text-sm font-bold text-slate-400 hover:text-slate-700 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+            >
+              Leave
+            </button>
+          </header>
+
+          {hasVotedThisQuestion && chosenOption ? (
+            <main className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-lg mx-auto">
+              <div className="bg-white rounded-3xl p-8 sm:p-10 shadow-lg border-2 border-slate-200 w-full flex flex-col items-center">
+                <div className="w-16 h-16 rounded-full bg-emerald-100 text-3xl flex items-center justify-center mb-4">
+                  ✅
+                </div>
+
+                <h2 className="text-3xl sm:text-4xl font-black text-slate-900 mb-2">
+                  Answer Sent!
+                </h2>
+                <p className="text-lg sm:text-xl font-bold text-slate-600 mb-7">
+                  Eyes on the board for our class discussion.
+                </p>
+
+                <div className="text-xs font-extrabold uppercase tracking-widest text-slate-400 mb-2">
+                  You Picked
+                </div>
+                <div
+                  className={`relative w-32 h-32 sm:w-36 sm:h-36 rounded-3xl ${chosenOption.bgClass} ${chosenOption.textClass} shadow-lg flex items-center justify-center`}
+                >
+                  <chosenOption.Icon className="w-6 h-6 absolute top-3 left-3 opacity-85" />
+                  <span className="text-7xl sm:text-8xl font-black leading-none">
+                    {chosenOption.letter}
+                  </span>
+                </div>
+
+                <div className="mt-8 inline-flex items-center gap-2 text-sm font-bold text-slate-400">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500 animate-ping" />
+                  <span>Waiting for Question {currentQ + 1}...</span>
+                </div>
+              </div>
+            </main>
+          ) : roomState?.phase === 'results' ? (
+            <main className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-lg mx-auto">
+              <div className="bg-white rounded-3xl p-8 sm:p-10 shadow-lg border-2 border-slate-200 w-full">
+                <div className="text-5xl mb-4">👀</div>
+                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mb-2">
+                  Time's Up for Question {currentQ}!
+                </h2>
+                <p className="text-lg text-slate-600 font-medium">
+                  Look at the board to see how the class voted. Get ready for the next question!
+                </p>
+              </div>
+            </main>
+          ) : (
+            <main className="flex-1 p-3 sm:p-6 flex flex-col justify-center max-w-4xl w-full mx-auto">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-5 flex-1 max-h-[680px]">
+                {ANSWER_OPTIONS.map((opt, index) => {
+                  const IconComponent = opt.Icon;
+                  const isLast = index === ANSWER_OPTIONS.length - 1;
+
+                  return (
+                    <button
+                      key={opt.letter}
+                      onClick={() => handleSelectAnswer(opt.letter)}
+                      aria-label={`Answer ${opt.letter} (${opt.label})`}
+                      className={`relative rounded-3xl ${opt.bgClass} ${opt.textClass} border-b-8 ${opt.borderClass} shadow-lg active:border-b-2 active:translate-y-1 transition-all flex items-center justify-center min-h-[130px] sm:min-h-[180px] cursor-pointer ${
+                        isLast ? 'col-span-2 sm:col-span-1' : ''
+                      }`}
+                    >
+                      <IconComponent className="w-7 h-7 sm:w-9 sm:h-9 absolute top-3.5 left-3.5 sm:top-5 sm:left-5 opacity-90" />
+                      <span className="text-7xl sm:text-8xl md:text-9xl font-black leading-none tracking-tight">
+                        {opt.letter}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </main>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
